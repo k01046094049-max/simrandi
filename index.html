@@ -96,7 +96,7 @@ const infOpen=()=>{try{return localStorage.getItem('abyss-inf')==='1'}catch(e){r
 const getBest=d=>{try{return+localStorage.getItem('abyss-best-'+d)||0}catch(e){return 0}};
 const INK=0xffffff,SOFT=0xb9c6ea,GOLD=0xffd34d,PAN=0x24345e,EDGE=0xf2c14e;
 
-let G=null,sel=-1,selBag=null,tab='info',fx=[],toastT=0,modalKind=null,pauseBefore=false,ht=0,shake=0,sc=1;
+let EX=0,VW=800,G=null,sel=-1,selBag=null,tab='info',fx=[],toastT=0,modalKind=null,pauseBefore=false,ht=0,shake=0,sc=1;
 const newGame=d=>({scene:'play',diff:d,gold:5,wave:0,next:6,q:0,qt:0,qb:false,en:[],units:Array(NS).fill(null),bag:[],sunits:[null,null,null],story:null,sdone:0,awk:0,upg:0,over:0,speed:1,pause:false,kills:0,eid:1});
 const hpFor=w=>10*GROW0**(Math.min(w,30)-1)*GROW30**Math.max(0,Math.min(w,40)-30)*GROW40**Math.max(0,Math.min(w,80)-40)*1.05**Math.max(0,w-80)*(1+.1*Math.min(w,40))*(w>=11&&w<=25?.9:1)*DIFF[G.diff].hp*(DIFF[G.diff].inf?1+.1*Math.floor((w-1)/10):1);
 let GROW0=1.22,GROW30=1.05,GROW40=1.03;
@@ -324,7 +324,8 @@ const hud=new PIXI.Container(),hudG=new PIXI.Graphics(),side=new PIXI.Container(
 const dragS=new PIXI.Sprite();dragS.anchor.set(.5,1);dragS.scale.set(1.15);dragS.alpha=.9;dragS.visible=false;
 const storyL=new PIXI.Container(),stBg=new PIXI.Graphics(),stUnits=new PIXI.Container(),stFx=new PIXI.Graphics(),stBoss=new PIXI.Sprite(),alertG=new PIXI.Graphics(),fadeG=new PIXI.Graphics();
 stBoss.anchor.set(.5,1);storyL.addChild(stBg,stBoss,stUnits,stFx);storyL.visible=false;
-root.addChild(bgS,field,storyL,hud,side,pauseL,titleL,dragS,alertG,fadeG,modalL,toastL,rotL);
+const bgFill=new PIXI.TilingSprite(PIXI.Texture.EMPTY,1,LH),titleBg=new PIXI.Sprite();bgFill.x=LW;
+root.addChild(titleBg,bgS,bgFill,field,storyL,hud,side,pauseL,titleL,dragS,alertG,fadeG,modalL,toastL,rotL);
 field.addChild(fUnder,unitL,enL,fFx,fBar);hud.addChild(hudG);side.addChild(sideG,info,ctrl);
 unitL.sortableChildren=true;
 
@@ -332,7 +333,7 @@ unitL.sortableChildren=true;
 field.eventMode='static';field.hitArea=new PIXI.Rectangle(0,40,540,410);
 let drag=null;
 const slotAt=p=>{let b=-1,bd=40;for(let i=0;i<G.units.length;i++){const[x,y]=POS[i],dd=Math.max(Math.abs(p.x-x),Math.abs(p.y-y));if(dd<=bd){bd=dd;b=i}}return b};
-const inSide=p=>p.x>=548&&p.x<=788&&p.y>=120&&p.y<=288;
+const inSide=p=>p.x-EX>=548&&p.x-EX<=788&&p.y>=120&&p.y<=288;
 const storyAt=p=>{for(let i=0;i<3;i++){const[x,y]=SPOS[i];if(Math.abs(p.x-x)<=42&&Math.abs(p.y-(y-20))<=46)return i}return -1};
 function beginDrag(src,id,e){const p=e.getLocalPosition(root);drag={src,id,x0:p.x,y0:p.y,x:p.x,y:p.y,moved:false}}
 addEventListener('pointermove',ev=>{
@@ -541,7 +542,7 @@ function showTitle(){
   clearModal();modalKind=null;sel=-1;selS=-1;fx=[];sfx=[];if(typeof BGT!=='undefined'&&BGT[0]){bgS.texture=BGT[0];mapIdx=0}view='line';field.visible=true;storyL.visible=false;
   G=Object.assign(newGame(1),{scene:'title'});
   for(const c of titleL.removeChildren())c.destroy({children:true});prune();
-  const ov=new PIXI.Graphics();ov.beginFill(0x0b1230,.62).drawRect(0,0,LW,LH).endFill();ov.eventMode='static';titleL.addChild(ov);
+  const ov=new PIXI.Graphics();ov.beginFill(0x0b1230,.62).drawRect(-3000,-3000,LW+6000,LH+6000).endFill();ov.eventMode='static';titleL.addChild(ov);
   const t=txt('심연 랜덤 디펜스',40,GOLD,{stroke:0x141027,strokeThickness:6});t.anchor.set(.5,0);t.position.set(400,18);titleL.addChild(t);
   const t2=txt('심랜디',15,0xdcaaff);t2.anchor.set(.5,0);t2.position.set(400,72);titleL.addChild(t2);
   const s=txt('모든 종족의 마지막 영웅들이여, 심연의 군세를 막아라',12,0xc8bfe0);s.anchor.set(.5,0);s.position.set(400,96);titleL.addChild(s);
@@ -622,7 +623,7 @@ function drawField(rdt){
     if(sp.k!==u.k){sp.texture=TEX[u.k];sp.k=u.k}
     sp.visible=true;const at=u.at>0?u.at:0;if(u.at>0)u.at-=rdt;
     if(drag&&drag.moved&&drag.src==='field'&&drag.id===i){
-      const j=slotAt({x:drag.x,y:drag.y});if(inSide(drag))u0.lineStyle(3,0xffe070,.9).drawRect(546,118,244,172).lineStyle(0);
+      const j=slotAt({x:drag.x,y:drag.y});if(inSide(drag))u0.lineStyle(3,0xffe070,.9).drawRect(546+EX,118,244,172).lineStyle(0);
       if(j>=0&&j!==i){const[tx,ty]=slotPos(j);u0.lineStyle(2,0xffe070,.9).beginFill(0xffe070,.15).drawRect(tx-24,ty-24,48,48).endFill().lineStyle(0)}
       sp.position.set(drag.x,drag.y+20);sp.zIndex=9999;sp.scale.set(1.15*TS(u.k));sp.alpha=.9;continue}
     sp.alpha=1;
@@ -714,7 +715,7 @@ function drawAlert(rdt){
   const g=alertG;g.clear();if(!G||G.scene!=='play')return;
   const now=performance.now()/1000;
   if(flashT>0){flashT-=rdt;g.beginFill(0xff1a1a,.32*Math.abs(Math.sin(flashT*Math.PI*2))).drawRect(-3000,-3000,LW+6000,LH+6000).endFill()}
-  if(dangerArmed){const a=.25+.2*Math.sin(now*6);g.lineStyle(14,0xff2a2a,a).drawRect(7,7,LW-14,LH-14).lineStyle(0)}
+  if(dangerArmed){const a=.25+.2*Math.sin(now*6);g.lineStyle(14,0xff2a2a,a).drawRect(7,7,VW-14,LH-14).lineStyle(0)}
 }
 function checkAlerts(){
   if(!G||G.scene!=='play'||G.over)return;
@@ -750,10 +751,19 @@ function boardChanged(){renderInfo();hudUpdate()}
 
 // 세로 화면 안내
 const rg=new PIXI.Graphics();rotL.addChild(rg);const rt=txt('휴대폰을 가로로 돌려 주세요',22,GOLD);rt.anchor.set(.5);rotL.addChild(rt);
+let bgFillSrc=null;
+function fitBg(){const src=bgS.texture;if(!src||!src.baseTexture||src===PIXI.Texture.EMPTY)return;
+  if(bgFillSrc!==src){bgFillSrc=src;bgFill.texture=new PIXI.Texture(src.baseTexture,new PIXI.Rectangle(560,0,240,450))}
+  const t=BGT&&BGT[0];if(t&&titleBg.src!==t){titleBg.src=t;titleBg.texture=new PIXI.Texture(t.baseTexture,new PIXI.Rectangle(0,0,560,450))}
+  if(titleBg.src){const k=Math.max(VW/560,LH/450);titleBg.scale.set(k);titleBg.position.set((VW-560*k)/2,(LH-450*k)/2)}
+  const tv=titleL.visible;titleBg.visible=tv;bgS.visible=!tv;bgFill.visible=!tv&&EX>0}
 function layout(){
   const portrait=innerHeight>innerWidth*1.05;
   sc=Math.min(innerWidth/LW,innerHeight/LH);
-  root.scale.set(sc);root.position.set((innerWidth-LW*sc)/2,(innerHeight-LH*sc)/2);
+  const wide=innerWidth/innerHeight>LW/LH;
+  VW=wide?innerWidth/sc:LW;EX=Math.max(0,VW-LW);
+  root.scale.set(sc);root.position.set(wide?0:(innerWidth-LW*sc)/2,wide?0:(innerHeight-LH*sc)/2);
+  side.x=EX;modalL.x=titleL.x=EX/2;hT.diff.x=556+EX;hT.awk.x=788+EX;hT.title.x=788+EX;bgFill.width=Math.max(1,EX);fitBg();
   prune();for(const t of TX)t.resolution=dpr*Math.max(1,sc)*2;
   rotL.visible=portrait;rg.clear();
   if(portrait){const w=innerWidth/sc,h=innerHeight/sc,ox=-root.x/sc,oy=-root.y/sc;rg.beginFill(0x07050c,.92).drawRect(ox,oy,w,h).endFill();rg.eventMode='static';rt.position.set(400,225);
@@ -771,7 +781,7 @@ app.ticker.add(()=>{
   if(G.scene==='play'&&!G.pause&&!G.over&&!rotL.visible)for(let i=0;i<G.speed;i++)step(rdt);
   if(titleL.ib&&titleL.ib.shk>0){titleL.ib.shk-=rdt;titleL.ib.x=230+Math.sin(titleL.ib.shk*60)*5*titleL.ib.shk/.4}else if(titleL.ib)titleL.ib.x=230;
   if(titleL.ib&&titleL.ib.glow){const a=.25+.15*Math.sin(performance.now()/300);titleL.ib.glow.clear().beginFill(0xbe6eff,a).drawRoundedRect(-8,-8,356,80,18).endFill()}
-  drawUnlock(rdt);
+  drawUnlock(rdt);fitBg();
   drawField(rdt);if(view==='story'&&G.scene==='play')drawStory(rdt);drawAlert(rdt);drawFade(rdt);
   if(G.scene==='play'&&!G.pause&&!G.over)checkAlerts();
   ht+=rdt;if(ht>.1){ht=0;hudUpdate();if(G.scene==='play')drawSBtn()}
@@ -804,7 +814,9 @@ boot();
 </script>
 <script>
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
-addEventListener('pointerdown',()=>{try{if(matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches&&screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(()=>{})}catch(e){}},{once:true});
+// 설치한 앱으로 열었을 때: 첫 터치에 진짜 전체 화면 + 가로 고정
+const __app=()=>matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone;
+addEventListener('pointerup',()=>{if(!__app())return;try{const d=document.documentElement;if(!document.fullscreenElement&&d.requestFullscreen)d.requestFullscreen({navigationUI:'hide'}).then(()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(e){}}).catch(()=>{})}catch(e){}});
 </script>
 </body>
 </html>
