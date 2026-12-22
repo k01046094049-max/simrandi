@@ -580,7 +580,7 @@ function showEnd(again){clearSave();hideNameInput();
   const b=button(110,40,'처음 화면',null,{size:14,icon:'home',iconSize:12,onTap:showTitle});b.position.set(345,288);modalL.addChild(b);
   const d=G.diff,secs=Math.max(rec*20,Math.round(G.t||0));lastRun={d,round:rec,secs,team:teamOf()};
   const st=txt('',11,SOFT);st.anchor.set(.5,0);st.position.set(400,240);modalL.addChild(st);
-  const go=()=>{st.text='랭킹에 기록 올리는 중…';submitRun(res=>{if(modalKind!=='end')return;st.text=res==='ok'?`랭킹 등록 완료! (${getName()})`:res==='notbetter'?'랭킹 최고 기록보다 낮아서 그대로예요':'랭킹 서버에 연결할 수 없어요'})};
+  const go=()=>{st.text='랭킹에 기록 올리는 중…';submitRun(res=>{if(modalKind!=='end')return;if(res==='taken'){toast('닉네임이 이미 있어요 · 다시 정해 주세요');showEnd(true);return}st.text=res==='ok'?`랭킹 등록 완료! (${getName()})`:res==='notbetter'?'랭킹 최고 기록보다 낮아서 그대로예요':'랭킹 서버에 연결할 수 없어요'})};
   const rb=button(110,40,'랭킹',null,{size:14,icon:'trophy',iconC:0xffd34d,iconSize:13,bg:0x5c28a0,edge:0xdcaaff,onTap:()=>openRank(d)});rb.position.set(460,288);modalL.addChild(rb);
   if(getName())go();else{const nb2=button(200,26,'닉네임 정하고 랭킹 올리기',null,{size:12,bg:0x1f8a5a,edge:0x7cf0a0,onTap:()=>{const keep=G;askName(v=>{if(!v){showEnd2();return}showEnd2(true)})}});nb2.position.set(300,234);modalL.addChild(nb2);st.visible=false}
 }
@@ -600,7 +600,25 @@ async function fbAuth(){let a=fbGetAuth();if(a&&a.exp>Date.now()+60000)return a;
   if(!r.ok)throw new Error('auth '+r.status);const j=await r.json();a={uid:j.localId,token:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn)*1000};fbSetAuth(a);return a}
 const fv=v=>typeof v==='string'?{stringValue:v}:Array.isArray(v)?{arrayValue:{values:v.map(fv)}}:{integerValue:String(Math.round(v))};
 const pv=f=>!f?null:'stringValue'in f?f.stringValue:'integerValue'in f?+f.integerValue:'arrayValue'in f?(f.arrayValue.values||[]).map(pv):null;
+const NAME_OK=/^[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 _\-]{1,12}$/;
+const nameDoc=n=>`${FS}/names/${encodeURIComponent(n)}`;
+const okKey=()=>{try{return localStorage.getItem('abyss-nameok')||''}catch(e){return''}};
+async function fbClaim(name,a){// 'ok' | 'taken' | 'err'
+  const r=await fetch(`${FS}/names?documentId=${encodeURIComponent(name)}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify({fields:{uid:{stringValue:a.uid}}})});
+  if(r.ok)return'ok';
+  if(r.status===409||r.status===403){const g=await fetch(nameDoc(name));if(g.ok){const j=await g.json();return pv(j.fields&&j.fields.uid)===a.uid?'ok':'taken'}return'taken'}
+  return'err'}
+async function fbSetName(name){// 'ok' | 'taken' | 'bad' | 'err'
+  name=name.trim();if(!NAME_OK.test(name))return'bad';
+  try{const a=await fbAuth();const old=getName(),oldOk=okKey()===a.uid+'|'+old;
+    const c=await fbClaim(name,a);if(c!=='ok')return c;
+    try{localStorage.setItem('abyss-name',name);localStorage.setItem('abyss-nameok',a.uid+'|'+name)}catch(e){}
+    for(let d=0;d<6;d++){const g=await fetch(`${FS}/ranks/${d}/players/${a.uid}`);if(!g.ok)continue;
+      await fetch(`${FS}/ranks/${d}/players/${a.uid}?updateMask.fieldPaths=name&currentDocument.exists=true`,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify({fields:{name:fv(name)}})})}
+    if(old&&old!==name&&oldOk)await fetch(nameDoc(old),{method:'DELETE',headers:{Authorization:'Bearer '+a.token}});
+    return'ok'}catch(e){return'err'}}
 async function fbSubmit(d,round,secs,team){const name=getName();if(!name||round<1)return'noname';const a=await fbAuth();
+  if(okKey()!==a.uid+'|'+name){const c=await fbClaim(name,a);if(c==='taken'){try{localStorage.removeItem('abyss-name')}catch(e){}return'taken'}if(c!=='ok')return'err';try{localStorage.setItem('abyss-nameok',a.uid+'|'+name)}catch(e){}}
   const body={fields:{name:fv(name),round:fv(round),secs:fv(secs),score:fv(round*1000000-secs),team:fv(team.slice(0,16))}};
   const r=await fetch(`${FS}/ranks/${d}/players/${a.uid}`,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify(body)});
   return r.ok?'ok':r.status===403?'notbetter':'err'}
@@ -621,7 +639,16 @@ function askName(after){const back=modalKind;modalKind='name';modalBase(220,90,3
   const pr=root.toGlobal(new PIXI.Point(400,190)),w=260*sc;
   Object.assign(el.style,{position:'fixed',left:pr.x/ (app.renderer.resolution/dpr)+'px',top:pr.y+'px',transform:'translate(-50%,-50%)',width:w+'px',fontSize:Math.max(16,18*sc)+'px',padding:(6*sc)+'px',borderRadius:'10px',border:'3px solid #ffd34d',background:'#172341',color:'#fff',zIndex:20,fontFamily:'Jua,sans-serif',textAlign:'center',outline:'none',boxSizing:'border-box'});
   document.body.appendChild(el);setTimeout(()=>el.focus(),50);
-  const ok=()=>{const v=el.value.trim().slice(0,12);if(!v){toast('닉네임을 입력해 주세요');return}try{localStorage.setItem('abyss-name',v)}catch(e){}hideNameInput();after&&after(v)};
+  const msg=txt('',12,0xff9a9a);msg.anchor.set(.5,0);msg.position.set(400,216);modalL.addChild(msg);let busy=false;
+  const ok=async()=>{if(busy)return;const v=el.value.trim().slice(0,12);if(!v){msg.text='닉네임을 입력해 주세요';return}
+    if(!NAME_OK.test(v)){msg.text='한글·영어·숫자·띄어쓰기·_ - 만 쓸 수 있어요';return}
+    if(v===getName()&&okKey().endsWith('|'+v)){hideNameInput();after&&after(v);return}
+    busy=true;msg.style.fill=SOFT;msg.text='확인 중…';const res=await fbSetName(v);busy=false;if(modalKind!=='name')return;
+    msg.style.fill=0xff9a9a;
+    if(res==='ok'){hideNameInput();toast(`닉네임: ${v}`);after&&after(v)}
+    else if(res==='taken')msg.text='이미 있는 닉네임이에요';
+    else if(res==='bad')msg.text='한글·영어·숫자·띄어쓰기·_ - 만 쓸 수 있어요';
+    else msg.text='서버에 연결할 수 없어요 (앱 주소에서 해 주세요)'};
   el.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
   const a=button(140,40,'확인',null,{size:16,bg:0xf08c1a,edge:GOLD,onTap:ok});a.position.set(250,250);modalL.addChild(a);
   const c=button(140,40,'취소',null,{size:16,onTap:()=>{hideNameInput();after&&after(null)}});c.position.set(410,250);modalL.addChild(c)}
