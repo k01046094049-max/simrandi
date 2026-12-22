@@ -496,7 +496,7 @@ function renderInfo(){
   }
 }
 // ================= 팝업 =================
-function clearModal(){for(const c of modalL.removeChildren())c.destroy({children:true});prune()}
+function clearModal(){if(typeof hideNameInput==='function')hideNameInput();for(const c of modalL.removeChildren())c.destroy({children:true});prune()}
 function modalBase(x,y,w,h){clearModal();const ov=new PIXI.Graphics();ov.beginFill(0x000000,.65).drawRect(-3000,-3000,LW+6000,LH+6000).endFill();ov.eventMode='static';modalL.addChild(ov);const g=new PIXI.Graphics();frame(g,x,y,w,h,0x24345e,GOLD);modalL.addChild(g)}
 function openBook(back){
   if(!G||(G.over&&!back))return;
@@ -568,18 +568,97 @@ function showReward(i,luck,again){
     const ds=txt('고르기',10,SOFT);ds.anchor.set(.5,0);ds.position.set(w/2,129);c.addChild(ds);
     c.on('pointertap',()=>done(j));c.position.set(x,182);modalL.addChild(c)});
 }
-function showEnd(){clearSave();
-  modalKind='end';modalBase(220,110,360,230);
-  const win=G.over===2;if(win)sfxWin();else sfxLose();const t=txt(win?'승리!':'방벽이 무너졌다',win?34:26,win?GOLD:0xff5a5a);t.anchor.set(.5,0);t.position.set(400,124);modalL.addChild(t);
-  const rec=win?MAXR():G.wave,prev=getBest(G.diff),nb=rec>prev;if(nb)try{localStorage.setItem('abyss-best-'+G.diff,rec)}catch(e){}
+function showEnd(again){clearSave();hideNameInput();
+  modalKind='end';modalBase(220,110,360,236);
+  const win=G.over===2;if(!again){if(win)sfxWin();else sfxLose()}const t=txt(win?'승리!':'방벽이 무너졌다',win?34:26,win?GOLD:0xff5a5a);t.anchor.set(.5,0);t.position.set(400,124);modalL.addChild(t);
+  const rec=win?MAXR():G.wave,prev=again&&G.prevBest!=null?G.prevBest:getBest(G.diff),nb=rec>prev;if(!again)G.prevBest=prev;if(nb)try{localStorage.setItem('abyss-best-'+G.diff,rec)}catch(e){}
   if(win&&G.diff===4&&!infOpen()){try{localStorage.setItem('abyss-inf','1')}catch(e){}pendingUnlock=true}
   const p=txt(win?`${DIFF[G.diff].n} 난이도 ${MAXR()}라운드까지 모두 막아냈어요.`+(pendingUnlock?'\n무한 모드의 봉인이 풀렸습니다!':''):(G.why==='boss'?`${G.wave}라운드 보스를 90초 안에 잡지 못했어요.`:G.why==='story'?`스토리 보스 ${G.story?SD(G.story.i).n:''}를\n제한 라운드 안에 잡지 못했어요.`:`${G.wave}라운드에서 적이 ${LIMIT()}마리를 넘었어요.`),12,SOFT,{align:'center',lineHeight:18});
   p.anchor.set(.5,0);p.position.set(400,166);modalL.addChild(p);
-  const r=txt(`이번 기록 ${rec}라운드   ·   최고 기록 ${Math.max(rec,prev)}라운드`,15,INK);r.anchor.set(.5,0);r.position.set(400,214);modalL.addChild(r);
-  if(nb){const n=txt('최고 기록 갱신!',16,GOLD);n.anchor.set(.5,0);n.position.set(400,240);modalL.addChild(n)}
-  const a=button(150,42,'다시 하기',null,{size:16,icon:'retry',iconSize:14,bg:0xf08c1a,edge:GOLD,onTap:()=>startGame(G.diff)});a.position.set(240,280);modalL.addChild(a);
-  const b=button(150,42,'처음 화면',null,{size:16,icon:'home',iconSize:14,onTap:showTitle});b.position.set(410,280);modalL.addChild(b);
+  const r=txt(`이번 기록 ${rec}라운드   ·   최고 기록 ${Math.max(rec,prev)}라운드`+(nb?'  ★ 갱신!':''),14,nb?GOLD:INK);r.anchor.set(.5,0);r.position.set(400,206);modalL.addChild(r);
+  const a=button(110,40,'다시 하기',null,{size:14,icon:'retry',iconSize:12,bg:0xf08c1a,edge:GOLD,onTap:()=>startGame(G.diff)});a.position.set(230,288);modalL.addChild(a);
+  const b=button(110,40,'처음 화면',null,{size:14,icon:'home',iconSize:12,onTap:showTitle});b.position.set(345,288);modalL.addChild(b);
+  const d=G.diff,secs=Math.max(rec*20,Math.round(G.t||0));lastRun={d,round:rec,secs,team:teamOf()};
+  const st=txt('',11,SOFT);st.anchor.set(.5,0);st.position.set(400,240);modalL.addChild(st);
+  const go=()=>{st.text='랭킹에 기록 올리는 중…';submitRun(res=>{if(modalKind!=='end')return;st.text=res==='ok'?`랭킹 등록 완료! (${getName()})`:res==='notbetter'?'랭킹 최고 기록보다 낮아서 그대로예요':'랭킹 서버에 연결할 수 없어요'})};
+  const rb=button(110,40,'랭킹',null,{size:14,icon:'trophy',iconC:0xffd34d,iconSize:13,bg:0x5c28a0,edge:0xdcaaff,onTap:()=>openRank(d)});rb.position.set(460,288);modalL.addChild(rb);
+  if(getName())go();else{const nb2=button(200,26,'닉네임 정하고 랭킹 올리기',null,{size:12,bg:0x1f8a5a,edge:0x7cf0a0,onTap:()=>{const keep=G;askName(v=>{if(!v){showEnd2();return}showEnd2(true)})}});nb2.position.set(300,234);modalL.addChild(nb2);st.visible=false}
 }
+function showEnd2(submit){showEnd(true);if(submit){}}
+
+
+// ================= 랭킹 (Firebase, REST) =================
+const FB={key:'AIzaSyBN2slNHNHLwEWLwONcovVQ-697aeaChCI',pid:'simrandi'};
+const FS=`https://firestore.googleapis.com/v1/projects/${FB.pid}/databases/(default)/documents`;
+const getName=()=>{try{return localStorage.getItem('abyss-name')||''}catch(e){return''}};
+const fbGetAuth=()=>{try{return JSON.parse(localStorage.getItem('abyss-auth')||'null')}catch(e){return null}};
+const fbSetAuth=a=>{try{localStorage.setItem('abyss-auth',JSON.stringify(a))}catch(e){}};
+async function fbAuth(){let a=fbGetAuth();if(a&&a.exp>Date.now()+60000)return a;
+  if(a&&a.refresh){const r=await fetch(`https://securetoken.googleapis.com/v1/token?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(a.refresh)});
+    if(r.ok){const j=await r.json();a={uid:j.user_id,token:j.id_token,refresh:j.refresh_token,exp:Date.now()+(+j.expires_in)*1000};fbSetAuth(a);return a}}
+  const r=await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
+  if(!r.ok)throw new Error('auth '+r.status);const j=await r.json();a={uid:j.localId,token:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn)*1000};fbSetAuth(a);return a}
+const fv=v=>typeof v==='string'?{stringValue:v}:Array.isArray(v)?{arrayValue:{values:v.map(fv)}}:{integerValue:String(Math.round(v))};
+const pv=f=>!f?null:'stringValue'in f?f.stringValue:'integerValue'in f?+f.integerValue:'arrayValue'in f?(f.arrayValue.values||[]).map(pv):null;
+async function fbSubmit(d,round,secs,team){const name=getName();if(!name||round<1)return'noname';const a=await fbAuth();
+  const body={fields:{name:fv(name),round:fv(round),secs:fv(secs),score:fv(round*1000000-secs),team:fv(team.slice(0,16))}};
+  const r=await fetch(`${FS}/ranks/${d}/players/${a.uid}`,{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify(body)});
+  return r.ok?'ok':r.status===403?'notbetter':'err'}
+async function fbTop(d){const r=await fetch(`${FS}/ranks/${d}:runQuery`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredQuery:{from:[{collectionId:'players'}],orderBy:[{field:{fieldPath:'score'},direction:'DESCENDING'}],limit:10}})});
+  if(!r.ok)throw new Error('top '+r.status);const j=await r.json();
+  return j.filter(x=>x.document).map(x=>{const f=x.document.fields,id=x.document.name.split('/').pop();return{id,name:pv(f.name),round:pv(f.round),secs:pv(f.secs),score:pv(f.score),team:pv(f.team)||[]}})}
+async function fbMine(d){const a=fbGetAuth();if(!a)return null;const r=await fetch(`${FS}/ranks/${d}/players/${a.uid}`);if(!r.ok)return null;const j=await r.json();const f=j.fields;
+  const me={id:a.uid,name:pv(f.name),round:pv(f.round),secs:pv(f.secs),score:pv(f.score),team:pv(f.team)||[]};
+  const c=await fetch(`${FS}/ranks/${d}:runAggregationQuery`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({structuredAggregationQuery:{structuredQuery:{from:[{collectionId:'players'}],where:{fieldFilter:{field:{fieldPath:'score'},op:'GREATER_THAN',value:{integerValue:String(me.score)}}}},aggregations:[{alias:'c',count:{}}]}})});
+  if(c.ok){const cj=await c.json();me.rank=1+(+(cj[0]&&cj[0].result&&cj[0].result.aggregateFields&&cj[0].result.aggregateFields.c&&cj[0].result.aggregateFields.c.integerValue)||0)}return me}
+const fmtT=s=>`${Math.floor(s/60)}분 ${String(Math.floor(s%60)).padStart(2,'0')}초`;
+let nameEl=null;
+function hideNameInput(){if(nameEl){nameEl.remove();nameEl=null}}
+function askName(after){const back=modalKind;modalKind='name';modalBase(220,90,360,240);
+  const t=txt('닉네임 정하기',24,GOLD,{title:true});t.anchor.set(.5,0);t.position.set(400,104);modalL.addChild(t);
+  const n=txt('랭킹에 보이는 이름이에요 · 최대 12자',11,SOFT);n.anchor.set(.5,0);n.position.set(400,140);modalL.addChild(n);
+  hideNameInput();const el=nameEl=document.createElement('input');el.maxLength=12;el.value=getName();el.placeholder='닉네임';el.setAttribute('enterkeyhint','done');
+  const pr=root.toGlobal(new PIXI.Point(400,190)),w=260*sc;
+  Object.assign(el.style,{position:'fixed',left:pr.x/ (app.renderer.resolution/dpr)+'px',top:pr.y+'px',transform:'translate(-50%,-50%)',width:w+'px',fontSize:Math.max(16,18*sc)+'px',padding:(6*sc)+'px',borderRadius:'10px',border:'3px solid #ffd34d',background:'#172341',color:'#fff',zIndex:20,fontFamily:'Jua,sans-serif',textAlign:'center',outline:'none',boxSizing:'border-box'});
+  document.body.appendChild(el);setTimeout(()=>el.focus(),50);
+  const ok=()=>{const v=el.value.trim().slice(0,12);if(!v){toast('닉네임을 입력해 주세요');return}try{localStorage.setItem('abyss-name',v)}catch(e){}hideNameInput();after&&after(v)};
+  el.addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
+  const a=button(140,40,'확인',null,{size:16,bg:0xf08c1a,edge:GOLD,onTap:ok});a.position.set(250,250);modalL.addChild(a);
+  const c=button(140,40,'취소',null,{size:16,onTap:()=>{hideNameInput();after&&after(null)}});c.position.set(410,250);modalL.addChild(c)}
+function teamOf(){return[...G.units,...G.sunits].filter(Boolean).sort((a,b)=>U[b.k].g-U[a.k].g).map(u=>u.k).slice(0,16)}
+let lastRun=null;
+function submitRun(cb){if(!lastRun)return;const r=lastRun;
+  fbSubmit(r.d,r.round,r.secs,r.team).then(res=>{cb&&cb(res)}).catch(()=>cb&&cb('err'))}
+let rankTab=0,rankTeam=null;
+let rankBack=null;
+function openRank(tabD){if(modalKind==='end')rankBack=()=>showEnd(true);else if(modalKind!=='rank'&&modalKind!=='name')rankBack=null;if(tabD!=null)rankTab=tabD;rankTeam=null;drawRank(null)}
+function drawRank(data){modalKind='rank';modalBase(50,20,700,412);
+  const t=txt('랭킹',26,GOLD,{title:true});t.anchor.set(0,0);t.position.set(74,34);modalL.addChild(t);
+  const nm=getName();const nt=txt(nm?`내 닉네임: ${nm}`:'닉네임 없음',11,nm?SOFT:0xff9a9a);nt.anchor.set(0,0);nt.position.set(150,46);modalL.addChild(nt);
+  const ch=button(96,24,'닉네임 변경',null,{size:11,onTap:()=>{const rb=rankBack;askName(()=>{rankBack=rb;drawRank(null)})}});ch.position.set(300,40);modalL.addChild(ch);
+  const cl=button(110,30,'닫기',null,{size:14,bg:0xf08c1a,edge:GOLD,onTap:()=>{clearModal();modalKind=null;if(rankBack){const f=rankBack;rankBack=null;return f()}if(G&&G.scene==='title')showTitle()}});cl.position.set(620,32);modalL.addChild(cl);
+  DIFF.forEach((d,i)=>{const on=i===rankTab,b=button(104,26,d.n,null,{size:12,bg:on?0xf08c1a:0x1c2847,edge:on?GOLD:d.c,onTap:()=>{rankTab=i;rankTeam=null;drawRank(null)}});b.position.set(74+i*110,76);modalL.addChild(b)});
+  const g=new PIXI.Graphics();modalL.addChild(g);
+  if(rankTeam){const r=rankTeam;const h=txt(`${r.name} · ${r.round}라운드 · ${fmtT(r.secs)}`,16,INK);h.position.set(80,118);modalL.addChild(h);
+    r.team.forEach((k,i)=>{const x=80+(i%4)*156,y=150+Math.floor(i/4)*50;g.beginFill(0x172341).drawRect(x,y,148,44).endFill();if(U[k]){g.beginFill(GR[U[k].g].c).drawRect(x,y,3,44).endFill();const sp=new PIXI.Sprite(TEX[k]);sp.anchor.set(.5,1);sp.scale.set(fit(k,36,40));sp.position.set(x+24,y+43);modalL.addChild(sp)}
+      const a=txt(U[k]?k:String(k),12,U[k]?GR[U[k].g].c:INK);a.anchor.set(0,.5);a.position.set(x+48,y+22);modalL.addChild(a)});
+    const bb=button(120,28,'목록으로',null,{size:12,onTap:()=>{rankTeam=null;drawRank(data)}});bb.position.set(340,382);modalL.addChild(bb);return}
+  if(!data){const w=txt('불러오는 중…',14,SOFT);w.anchor.set(.5);w.position.set(400,240);modalL.addChild(w);const tab=rankTab;
+    Promise.all([fbTop(tab),fbMine(tab).catch(()=>null)]).then(([top,me])=>{if(modalKind==='rank'&&rankTab===tab&&!rankTeam)drawRank({top,me})}).catch(()=>{if(modalKind==='rank'&&rankTab===tab)drawRank({err:1})});return}
+  if(data.err){const w=txt('랭킹 서버에 연결할 수 없어요\n인터넷 연결을 확인하거나, 휴대폰 앱(github.io 주소)에서 열어 주세요',13,0xff9a9a,{align:'center',lineHeight:20});w.anchor.set(.5);w.position.set(400,240);modalL.addChild(w);return}
+  const me=data.me,top=data.top;
+  if(!top.length){const w=txt('아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!',14,SOFT);w.anchor.set(.5);w.position.set(400,240);modalL.addChild(w)}
+  [['순위',116,.5],['닉네임',150,0],['라운드',390,0],['시간',510,0]].forEach(([s2,x,ax])=>{const h=txt(s2,10,SOFT);h.anchor.set(ax,0);h.position.set(x,111);modalL.addChild(h)});
+  const row=(r,i,y,mine)=>{const c=new PIXI.Container();c.eventMode='static';c.cursor='pointer';const bg=new PIXI.Graphics();bg.beginFill(mine?0x5a4a12:i%2?0x1a2748:0x172341).drawRect(0,0,620,24).endFill();if(mine)bg.lineStyle(2,GOLD).drawRect(0,0,620,24).lineStyle(0);c.addChild(bg);
+    const md=['🥇','🥈','🥉'];const rk=txt(r.rank<=3&&!mine?['1','2','3'][r.rank-1]:String(r.rank),13,r.rank===1?0xffd34d:r.rank===2?0xdfe6f0:r.rank===3?0xe0a060:INK);rk.anchor.set(.5);rk.position.set(26,12);c.addChild(rk);
+    const n=txt(r.name||'?',13,mine?GOLD:INK);n.anchor.set(0,.5);n.position.set(60,12);c.addChild(n);
+    const rr=txt(`${r.round}라운드`,13,INK);rr.anchor.set(0,.5);rr.position.set(300,12);c.addChild(rr);
+    const tt=txt(fmtT(r.secs),12,SOFT);tt.anchor.set(0,.5);tt.position.set(420,12);c.addChild(tt);
+    const sm=txt('구성 보기 ›',11,SOFT);sm.anchor.set(1,.5);sm.position.set(610,12);c.addChild(sm);
+    c.on('pointertap',()=>{rankTeam=r;drawRank(data)});c.position.set(90,y);modalL.addChild(c)};
+  top.forEach((r,i)=>{r.rank=i+1;row(r,i,128+i*25,me&&r.id===me.id)});
+  if(me&&!top.some(r=>r.id===me.id))row(me,0,128+10*25+4,true);
+  if(!me){const w=txt(nm?'이 난이도에 내 기록이 아직 없어요':'게임을 끝내면 닉네임을 정하고 기록을 올릴 수 있어요',11,SOFT);w.anchor.set(.5,0);w.position.set(400,386);modalL.addChild(w)}}
 
 // ================= 처음 화면 =================
 function showTitle(){
@@ -605,7 +684,8 @@ function showTitle(){
     const g=new PIXI.Graphics();g.lineStyle(2,0x463f5a,1);for(let k=0;k<3;k++)g.moveTo(8+k*110,6).lineTo(60+k*110,56);g.lineStyle(0);drawLock(g,40,33,1,0x9690aa);ib.addChild(g);
     const n=txt('신 단계 클리어 시 입장 가능',11,0xff7a8c);n.anchor.set(.5,0);n.position.set(170,70);ib.addChild(n)}
   titleL.ib=ib;
-  const bk=button(140,26,'조합 도감 보기',null,{size:12,icon:'book',iconC:0xffe6b0,iconSize:11,onTap:openBook});bk.position.set(330,398);titleL.addChild(bk);
+  const bk=button(140,26,'조합 도감 보기',null,{size:12,icon:'book',iconC:0xffe6b0,iconSize:11,onTap:openBook});bk.position.set(255,398);titleL.addChild(bk);
+  const rk=button(140,26,'랭킹',null,{size:12,icon:'trophy',iconC:0xffd34d,iconSize:11,bg:0x5c28a0,edge:0xdcaaff,sh:0x32145a,onTap:()=>openRank(0)});rk.position.set(405,398);titleL.addChild(rk);
   const n=txt('개인 버전 · 새 영웅 15명은 임시 그림이에요',9,SOFT);n.anchor.set(.5,0);n.position.set(400,432);titleL.addChild(n);
   if(pendingUnlock){pendingUnlock=false;playUnlock()}
   titleL.visible=true;renderInfo();hudUpdate();
